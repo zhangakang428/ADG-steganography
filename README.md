@@ -8,6 +8,7 @@ This repository is our implementation of ADG.
 
 ## Requirements
 - PyTorch
+- Transformers (`GPT-2` backbone)
 - Numpy (`<2.0`)
 - Scipy
 - Gensim
@@ -57,6 +58,24 @@ python adg-stega.py --dataset tweet
 python adg-extract.py --dataset all
 ```
 The generated stegotext and embedded bitstreams will be saved into `stego/<dataset>/adg.txt` and `stego/<dataset>/adg.bit`.
+
+
+## GPT-2 Backbone & Baselines Benchmark (Bins / Huffman / Patient-Huffman / Arithmetic / ADG)
+We also provide a unified benchmark (`stega_bench.py`, `stego_algorithms.py`, `lm_gpt2.py`) supporting both **pretrained GPT-2** (with KV-cache and exact BPE plain-text roundtrip verification) and **trained LSTM** backbones across all baselines from Table 1 of the paper:
+- **Bins** (Fang et al., ACL 2017): `--bins-b 3` ($2^b$ random vocabulary bins)
+- **Huffman** (Yang et al., TIFS 2019 / RNN-Stega): `--huffman-k 3` (top-$2^k$ Huffman tree)
+- **Patient-Huffman** (Dai & Cai, ACL 2019): `--huffman-k 3 --patient-delta 1.5` (KL-thresholded Huffman)
+- **Arithmetic Coding** (Ziegler et al., EMNLP 2019): `--arithmetic-h 200` (top-$h$ 32-bit interval coding)
+- **ADG** (Zhang et al., ACL 2021): adaptive dynamic grouping over the full vocabulary
+
+```bash
+# Run all 5 steganography algorithms on pretrained GPT-2 (no corpus training needed!)
+python stega_bench.py --backbone gpt2 --generate-num 50 --kld1-sents 10
+
+# Run all 5 steganography algorithms on trained LSTM (movie / news / tweet)
+python stega_bench.py --backbone lstm --dataset movie --generate-num 50 --kld1-sents 10
+```
+Generated stegotext/bitstreams and summary metrics (`ER`, `KLD1`, `PPL`, lossless extraction rate) are saved to `stego/gpt2/benchmark_results.json` and `stego/<dataset>/benchmark_results.json`.
 
 
 ## Quantitative Study
