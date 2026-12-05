@@ -1,15 +1,31 @@
-import utils
+import argparse
+import importlib.util
+import os
+
+_root_utils_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../utils.py'))
+_spec = importlib.util.spec_from_file_location('root_utils', _root_utils_path)
+utils = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(utils)
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description="Remove sentences containing _UNK for KLD2 evaluation")
+    parser.add_argument("--word-drop", type=int, default=10)
+    args = parser.parse_args()
+
     for DATASET in ['movie', 'news', 'tweet']:
-        WORD_DROP = 10
+        WORD_DROP = args.word_drop
         MIN_LEN = 5
         MAX_LEN = 200
 
         data_path = '../../data/' + DATASET + '2020.txt'
+        if not os.path.exists(data_path):
+            continue
         train_path = '../../data/train_' + DATASET
         test_path = '../../data/test_' + DATASET
+        if not os.path.exists(train_path) or not os.path.exists(test_path):
+            utils.split_corpus(data_path, train_path, test_path, max_len=MAX_LEN, min_len=MIN_LEN, ratio=0.9, seed=100)
+
         vocabulary = utils.Vocabulary(
             data_path,
             max_len=MAX_LEN,

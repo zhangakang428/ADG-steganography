@@ -108,23 +108,25 @@ def split_corpus(data_path, train_path, test_path, max_len=200, min_len=5, ratio
 
 class Generator(object):
 	def __init__(self, data, vocabulary=None):
-		self._data = np.array(data)
+		self._data = np.array(data, dtype=object)
 		self._vocabulary = vocabulary
 
 	def _padding(self, batch_data):
 		assert self._vocabulary is not None
 		max_length = max([len(i) for i in batch_data])
-		for i in range(len(batch_data)):
-			batch_data[i] += [self._vocabulary.w2i["_PAD"]] * (max_length - len(batch_data[i]))
-		return np.array(list(batch_data))
+		pad_id = self._vocabulary.w2i["_PAD"]
+		return np.array([list(i) + [pad_id] * (max_length - len(i)) for i in batch_data], dtype=np.int64)
 
 	def build_generator(self, batch_size, shuffle=True, padding=True):
 		indices = list(range(len(self._data)))
 		if shuffle:
-			np.random.shuffle(indices)
-		while True:
-			batch_indices = indices[0:batch_size]               # 产生一个batch的index
-			indices = indices[batch_size:]                      # 去掉本次index
+			noise = np.random.uniform(-2.0, 2.0, size=len(indices))
+			indices.sort(key=lambda idx: len(self._data[idx]) + noise[idx])
+			batches = [indices[i:i + batch_size] for i in range(0, len(indices), batch_size)]
+			np.random.shuffle(batches)
+		else:
+			batches = [indices[i:i + batch_size] for i in range(0, len(indices), batch_size)]
+		for batch_indices in batches:
 			if len(batch_indices) == 0:
 				return True
 			batch_data = self._data[batch_indices]
