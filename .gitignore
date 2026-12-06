@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.so
+data/
+models/
+stego/
+measure/er/er.json
+measure/kld1/kld1.json
+measure/kld2/kld2.json
+measure/steganalysis/steganalysis.json
+measure/kld2/*.c

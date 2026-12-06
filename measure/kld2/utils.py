@@ -52,7 +52,7 @@ except ImportError:
     HAS_PATTERN = False
 
 
-PAT_ALPHABETIC = re.compile('(((?![\d])\w)+)', re.UNICODE)
+PAT_ALPHABETIC = re.compile(r'(((?![\d])\w)+)', re.UNICODE)
 RE_HTML_ENTITY = re.compile(r'&(#?)(x?)(\w+);', re.UNICODE)
 
 
@@ -67,12 +67,13 @@ def synchronous(tlockname):
         @wraps(func)
         def _synchronizer(self, *args, **kwargs):
             tlock = getattr(self, tlockname)
-            logger.debug("acquiring lock %r for %s" % (tlockname, func.func_name))
+            fname = getattr(func, 'func_name', getattr(func, '__name__', repr(func)))
+            logger.debug("acquiring lock %r for %s" % (tlockname, fname))
 
             with tlock: # use lock as a context manager to perform safe acquire/release pairs
-                logger.debug("acquired lock %r for %s" % (tlockname, func.func_name))
+                logger.debug("acquired lock %r for %s" % (tlockname, fname))
                 result = func(self, *args, **kwargs)
-                logger.debug("releasing lock %r for %s" % (tlockname, func.func_name))
+                logger.debug("releasing lock %r for %s" % (tlockname, fname))
                 return result
         return _synchronizer
     return _synched

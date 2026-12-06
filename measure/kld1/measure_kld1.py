@@ -3,12 +3,14 @@ import torch.nn.functional as F
 import numpy as np
 import collections
 
+import argparse
+import json
+import os
 import sys
-sys.path.append('..')
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../..')))
 import utils
 import lm
 
-import os
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 
 
@@ -54,13 +56,35 @@ def near(alist, anum):
     return index
 
 
-def main():
+def parse_args():
+    parser = argparse.ArgumentParser(description="Measure KLD1 between implicit distribution q and p_LM")
+    parser.add_argument("--cell", type=str, default="lstm", choices=["rnn", "gru", "lstm"])
+    parser.add_argument("--dataset", type=str, default="movie", choices=["movie", "news", "tweet", "all"])
+    parser.add_argument("--word-drop", type=int, default=10)
+    parser.add_argument("--generate-num", type=int, default=10)
+    parser.add_argument("--load-epoch", type=str, default=None)
+    return parser.parse_args()
+
+
+def resolve_checkpoint(dataset, load_epoch):
+    if load_epoch is not None:
+        return f"../../models/{dataset}-{load_epoch}.pkl"
+    default_epochs = {"movie": 6, "news": 10, "tweet": 6}
+    cand = f"../../models/{dataset}-{default_epochs[dataset]}.pkl"
+    if os.path.exists(cand):
+        return cand
+    best_cand = f"../../models/{dataset}-best.pkl"
+    if os.path.exists(best_cand):
+        return best_cand
+    return cand
+
+
+def evaluate_dataset(DATASET, args):
     # ======================
     # hyperparameters
     # ======================'
-    CELL = "lstm"                   # rnn, gru, lstm
-    DATASET = 'movie'				# movie, news, tweet
-    WORD_DROP = 10
+    CELL = args.cell                # rnn, gru, lstm
+    WORD_DROP = args.word_drop
     MIN_LEN = 5
     MAX_LEN = 200
     EMBED_SIZE = 350
@@ -68,21 +92,13 @@ def main():
     NUM_LAYERS = 2
     DROPOUT_RATE = 0.0
     MAX_GENERATE_LENGTH = 200
-    GENERATE_NUM = 1000
-
-    if DATASET == 'movie':
-        LOAD_EPOCH = 6
-    elif DATASET == 'news':
-        LOAD_EPOCH = 10
-    elif DATASET == 'tweet':
-        LOAD_EPOCH = 6
-    else:
-        raise Exception
+    GENERATE_NUM = args.generate_num
+    CKPT_PATH = resolve_checkpoint(DATASET, args.load_epoch)
 
     all_var = locals()
     print()
     for var in all_var:
-        if var != "var_name":
+        if var not in ["var_name", "args"]:
             print("{0:15}   ".format(var), all_var[var])
     print()
 
@@ -115,8 +131,8 @@ def main():
     print("Total params: {:d}".format(total_params))
     total_trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print("Trainable params: {:d}".format(total_trainable_params))
-    model.load_state_dict(torch.load('../../models/' + DATASET + '-' + str(LOAD_EPOCH) + '.pkl', map_location=device))
-    print('checkpoint loaded')
+    model.load_state_dict(torch.load(CKPT_PATH, map_location=device))
+    print('checkpoint loaded:', CKPT_PATH)
     print()
 
     # ======================
@@ -133,7 +149,7 @@ def main():
             all_kl = []
             stega_text = []
             stega_bits = []
-            while len(stega_text) < 10:
+            while len(stega_text) < GENERATE_NUM:
                 stega_sentence = []
                 stega_bit = ''
                 x = torch.LongTensor([[vocabulary.w2i['_BOS']]]).to(device)
@@ -149,8 +165,8 @@ def main():
                     logits = model(x, logits=True)
                     logits = logits[:, -1, :].reshape(-1)
                     logits[1] = -1e20
-                    log_prob = F.log_softmax(logits)
-                    prob = F.softmax(logits)
+                    log_prob = F.log_softmax(logits, dim=0)
+                    prob = F.softmax(logits, dim=0)
 
                     def split2(prob, indices, k):
                         prob = prob / prob.sum()
@@ -270,7 +286,28 @@ def main():
                     stega_text.append(stega_sentence)
                     stega_bits.append(stega_bit)
 
-            print(np.mean(all_kl))
+            mean_kl = float(np.mean(all_kl))
+            print(f"[{DATASET}] KLD1 = {mean_kl:.6f}")
+            return mean_kl
+
+
+def main():
+    args = parse_args()
+    datasets = ['movie', 'news', 'tweet'] if args.dataset == 'all' else [args.dataset]
+    results = {}
+    if os.path.exists('kld1.json'):
+        try:
+            with open('kld1.json', 'r', encoding='utf8') as f:
+                results = json.load(f)
+        except Exception:
+            results = {}
+    for ds in datasets:
+        if not os.path.exists(f'../../data/{ds}2020.txt'):
+            continue
+        results[ds] = {"adg": evaluate_dataset(ds, args)}
+    with open('kld1.json', 'w', encoding='utf8') as f:
+        json.dump(results, f, indent=2)
+    print(json.dumps(results, indent=2))
 
 
 if __name__ == '__main__':

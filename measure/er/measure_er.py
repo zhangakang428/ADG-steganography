@@ -6,12 +6,15 @@ import numpy as np
 if __name__ == '__main__':
     result = {}
     for dataset in ['movie', 'news', 'tweet']:
+        stego_dir = '../../stego/' + dataset
+        if not os.path.exists(stego_dir):
+            continue
         result[dataset] = {}
-        files = os.listdir('../../stego/' + dataset)
+        files = os.listdir(stego_dir)
         for file in files:
             if file.split('.')[-1] == 'txt' and \
-                    os.path.exists(os.path.join('../../stego/' + dataset, '.'.join(str(file).split('.')[:-1]) + '.bit')):
-                path = os.path.join('../../stego/' + dataset, '.'.join(str(file).split('.')[:-1]))
+                    os.path.exists(os.path.join(stego_dir, '.'.join(str(file).split('.')[:-1]) + '.bit')):
+                path = os.path.join(stego_dir, '.'.join(str(file).split('.')[:-1]))
 
                 with open(path + '.txt', encoding='utf8') as f:
                     sentences = f.readlines()
@@ -27,9 +30,10 @@ if __name__ == '__main__':
                     em.append(len(bits[i]) / (len(sentences[i]) - 1))        # drop start word
 
                 result[dataset]['.'.join(str(file).split('.')[:-1])] = {}
-                result[dataset]['.'.join(str(file).split('.')[:-1])]['mean'] = np.mean(em)
-                result[dataset]['.'.join(str(file).split('.')[:-1])]['std'] = np.std(em, ddof=1)
+                result[dataset]['.'.join(str(file).split('.')[:-1])]['mean'] = float(np.mean(em))
+                result[dataset]['.'.join(str(file).split('.')[:-1])]['std'] = float(np.std(em, ddof=1))
 
     # write files
     with open('er.json', 'w', encoding='utf8') as f:
-        json.dump(result, f)
+        json.dump(result, f, indent=2)
+    print(json.dumps(result, indent=2))

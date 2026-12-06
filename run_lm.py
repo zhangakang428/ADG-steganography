@@ -7,37 +7,53 @@ import numpy as np
 import utils
 import lm
 
+import argparse
 import os
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 
 
+def parse_args():
+	parser = argparse.ArgumentParser(description="Train LSTM/GRU/RNN language model for ADG steganography")
+	parser.add_argument("--cell", type=str, default="lstm", choices=["rnn", "gru", "lstm"])
+	parser.add_argument("--dataset", type=str, default="tweet", choices=["movie", "news", "tweet"])
+	parser.add_argument("--word-drop", type=int, default=10)
+	parser.add_argument("--batch-size", type=int, default=32)
+	parser.add_argument("--epochs", type=int, default=30)
+	parser.add_argument("--start-epoch", type=int, default=0)
+	parser.add_argument("--lr", type=float, default=0.001)
+	parser.add_argument("--print-every", type=int, default=1)
+	parser.add_argument("--seed", type=int, default=100)
+	return parser.parse_args()
+
+
 def main():
+	args = parse_args()
 	# ======================
 	# hyper-parameters
 	# ======================
-	CELL = "lstm"                   # rnn, gru, lstm
-	DATASET = 'tweet'				# movie, news, tweet
+	CELL = args.cell                # rnn, gru, lstm
+	DATASET = args.dataset			# movie, news, tweet
 	RATIO = 0.9
-	WORD_DROP = 10
+	WORD_DROP = args.word_drop
 	MIN_LEN = 5
 	MAX_LEN = 200
-	BATCH_SIZE = 32
+	BATCH_SIZE = args.batch_size
 	EMBED_SIZE = 350
 	HIDDEN_DIM = 512
 	NUM_LAYERS = 2
 	DROPOUT_RATE = 0.0
-	START_EPOCH = 0
-	EPOCH = 30
-	LEARNING_RATE = 0.001
+	START_EPOCH = args.start_epoch
+	EPOCH = args.epochs
+	LEARNING_RATE = args.lr
 	MAX_GENERATE_LENGTH = 20
 	GENERATE_EVERY = 5
-	PRINT_EVERY = 1
-	SEED = 100
+	PRINT_EVERY = args.print_every
+	SEED = args.seed
 
 	all_var = locals()
 	print()
 	for var in all_var:
-		if var != "var_name":
+		if var not in ["var_name", "args"]:
 			print("{0:15}   ".format(var), all_var[var])
 	print()
 
@@ -96,7 +112,7 @@ def main():
 		while True:
 			try:
 				text = train_g.__next__()
-			except:
+			except StopIteration:
 				break
 			optimizer.zero_grad()
 			text_in = text[:, :-1]
@@ -107,7 +123,8 @@ def main():
 			optimizer.step()
 			train_loss.append(loss.item())
 			step += 1
-			torch.cuda.empty_cache()
+			if torch.cuda.is_available():
+				torch.cuda.empty_cache()
 
 			if step % PRINT_EVERY == 0:
 				print('step {:d} training loss {:.4f}'.format(step, loss.item()))
@@ -118,14 +135,15 @@ def main():
 			while True:
 				try:
 					text = test_g.__next__()
-				except:
+				except StopIteration:
 					break
 				text_in = text[:, :-1]
 				text_target = text[:, 1:]
 				y = model(torch.from_numpy(text_in).long().to(device))
 				loss = criterion(y.reshape(-1, vocabulary.vocab_size), torch.from_numpy(text_target).reshape(-1).long().to(device))
 				test_loss.append(loss.item())
-				torch.cuda.empty_cache()
+				if torch.cuda.is_available():
+					torch.cuda.empty_cache()
 
 		print('epoch {:d}   training loss {:.4f}    test loss {:.4f}'
 		      .format(epoch, np.mean(train_loss), np.mean(test_loss)))
@@ -136,6 +154,7 @@ def main():
 			print('saving parameters')
 			os.makedirs('models', exist_ok=True)
 			torch.save(model.state_dict(), 'models/' + DATASET + '-' + str(epoch) + '.pkl')
+			torch.save(model.state_dict(), 'models/' + DATASET + '-best.pkl')
 			print('-----------------------------------------------------')
 
 		if (epoch + 1) % GENERATE_EVERY == 0:

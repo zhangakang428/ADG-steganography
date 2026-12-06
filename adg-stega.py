@@ -3,6 +3,7 @@ import torch
 import utils
 import lm
 
+import argparse
 import os
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 
@@ -43,13 +44,37 @@ def near(alist, anum):
 	return index
 
 
+def parse_args():
+	parser = argparse.ArgumentParser(description="Generate stegotext using ADG")
+	parser.add_argument("--cell", type=str, default="lstm", choices=["rnn", "gru", "lstm"])
+	parser.add_argument("--dataset", type=str, default="tweet", choices=["movie", "news", "tweet"])
+	parser.add_argument("--word-drop", type=int, default=10)
+	parser.add_argument("--generate-num", type=int, default=1000)
+	parser.add_argument("--load-epoch", type=str, default=None, help="Checkpoint epoch or 'best'")
+	return parser.parse_args()
+
+
+def resolve_checkpoint(dataset, load_epoch):
+	if load_epoch is not None:
+		return f"models/{dataset}-{load_epoch}.pkl"
+	default_epochs = {"movie": 6, "news": 10, "tweet": 6}
+	cand = f"models/{dataset}-{default_epochs[dataset]}.pkl"
+	if os.path.exists(cand):
+		return cand
+	best_cand = f"models/{dataset}-best.pkl"
+	if os.path.exists(best_cand):
+		return best_cand
+	return cand
+
+
 def main():
+	args = parse_args()
 	# ======================
 	# hyper-parameters
 	# ======================'
-	CELL = "lstm"                   # rnn, gru, lstm
-	DATASET = 'tweet'				# movie, news, tweet
-	WORD_DROP = 10
+	CELL = args.cell                # rnn, gru, lstm
+	DATASET = args.dataset			# movie, news, tweet
+	WORD_DROP = args.word_drop
 	MIN_LEN = 5
 	MAX_LEN = 200
 	EMBED_SIZE = 350
@@ -57,21 +82,13 @@ def main():
 	NUM_LAYERS = 2
 	DROPOUT_RATE = 0.0
 	MAX_GENERATE_LENGTH = 200
-	GENERATE_NUM = 1000
-
-	if DATASET == 'movie':
-		LOAD_EPOCH = 6
-	elif DATASET == 'news':
-		LOAD_EPOCH = 10
-	elif DATASET == 'tweet':
-		LOAD_EPOCH = 6
-	else:
-		raise Exception
+	GENERATE_NUM = args.generate_num
+	CKPT_PATH = resolve_checkpoint(DATASET, args.load_epoch)
 
 	all_var = locals()
 	print()
 	for var in all_var:
-		if var != "var_name":
+		if var not in ["var_name", "args"]:
 			print("{0:15}   ".format(var), all_var[var])
 	print()
 
@@ -104,8 +121,8 @@ def main():
 	print("Total params: {:d}".format(total_params))
 	total_trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
 	print("Trainable params: {:d}".format(total_trainable_params))
-	model.load_state_dict(torch.load('models/' + DATASET + '-' + str(LOAD_EPOCH) + '.pkl', map_location=device))
-	print('checkpoint loaded')
+	model.load_state_dict(torch.load(CKPT_PATH, map_location=device))
+	print('checkpoint loaded:', CKPT_PATH)
 	print()
 
 	# ======================

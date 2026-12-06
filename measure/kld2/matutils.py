@@ -14,7 +14,7 @@ from __future__ import with_statement
 import logging
 import math
 
-from gensim import utils
+import utils
 
 import numpy
 import scipy.sparse
@@ -27,9 +27,9 @@ from six.moves import xrange, zip as izip
 # scipy is not a stable package yet, locations change, so try to work
 # around differences (currently only concerns location of 'triu' in scipy 0.7 vs. 0.8)
 try:
-    from scipy.linalg.basic import triu
+    from scipy.linalg import triu
 except ImportError:
-    from scipy.linalg.special_matrices import triu
+    from numpy import triu
 
 try:
     from numpy import triu_indices
