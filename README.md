@@ -102,6 +102,14 @@ python measure_kld2.py
 ```
 Results will be saved into `measure/kld2/kld2.json`.
 
+### Anti-Steganalysis & Effective Embedding Rate (Table 2 & Table 4)
+Evaluates 10-fold stratified cross-validation detection accuracy using **FastText** (`Acc 1`, Yang et al., 2019) and **TextCNN** (`Acc 2`, Yang et al., 2020b) alongside Effective Embedding Rate (`EER 1`, `EER 2`):
+```bash
+cd measure/steganalysis
+python measure_steganalysis.py --datasets movie,news,tweet,gpt2
+```
+Results will be saved into `measure/steganalysis/steganalysis.json`.
+
 
 ## Citation
 If you find our repository useful, please consider citing our paper:

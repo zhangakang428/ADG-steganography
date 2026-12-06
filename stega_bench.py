@@ -274,6 +274,35 @@ def print_summary_table(title, results):
 	print()
 
 
+def ensure_gpt2_covertext(backbone, generate_num, min_len, max_len, out_dir):
+	os.makedirs(out_dir, exist_ok=True)
+	cov_path = os.path.join(out_dir, "cover.txt")
+	existing = []
+	if os.path.exists(cov_path):
+		with open(cov_path, "r", encoding="utf8") as f:
+			existing = [line.strip() for line in f if line.strip()]
+	if len(existing) >= generate_num:
+		return
+	while len(existing) < generate_num:
+		first_id, cache = backbone.sample_start_token()
+		token_ids = [first_id]
+		for _ in range(max_len - 1):
+			probs = backbone.next_probs(token_ids[-1], cache)
+			nxt_id = int(torch.multinomial(probs, 1).item())
+			token_ids.append(nxt_id)
+			if backbone.is_sentence_end(token_ids, min_len=min_len, max_len=max_len):
+				break
+		if len(token_ids) < min_len:
+			continue
+		clean_text = backbone.decode_clean_if_roundtrip_exact(token_ids)
+		if clean_text is not None:
+			existing.append(clean_text)
+	with open(cov_path, "w", encoding="utf8") as f:
+		for s in existing:
+			f.write(s + "\n")
+	print(f"Saved {len(existing)} natural GPT-2 cover sentences -> {cov_path}")
+
+
 def main():
 	parser = argparse.ArgumentParser(description="Benchmark ADG vs Bins / Huffman / Patient-Huffman / Arithmetic Coding on GPT-2 or LSTM")
 	parser.add_argument("--backbone", type=str, default="gpt2", choices=["gpt2", "lstm"])
@@ -293,7 +322,7 @@ def main():
 	parser.add_argument("--arithmetic-h", type=int, default=200, help="Top-h truncation for Arithmetic Coding")
 	parser.add_argument("--generate-num", type=int, default=50, help="Number of stego sentences per method")
 	parser.add_argument("--kld1-sents", type=int, default=10, help="Sentences used to compute exact KLD1")
-	parser.add_argument("--min-len", type=int, default=8)
+	parser.add_argument("--min-len", type=int, default=5)
 	parser.add_argument("--max-len", type=int, default=35)
 	parser.add_argument("--seed", type=int, default=42)
 	args = parser.parse_args()
@@ -311,6 +340,7 @@ def main():
 		print(f"Loading GPT-2 backbone ({args.gpt2_model}) ...")
 		backbone = GPT2Backbone(model_name=args.gpt2_model)
 		out_dir = "stego/gpt2"
+		ensure_gpt2_covertext(backbone, args.generate_num, args.min_len, args.max_len, out_dir)
 		excluded = backbone.blocked_ids
 		runner = run_gpt2_method
 		title = f"GPT-2 ({args.gpt2_model}) Steganography Benchmark"
